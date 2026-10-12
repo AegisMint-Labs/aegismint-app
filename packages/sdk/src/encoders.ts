@@ -5,6 +5,49 @@ import {
   xdr,
 } from '@stellar/stellar-sdk';
 
+// Ensure runtime availability of xdr.Hyper and xdr.UnsignedHyper
+const xdrAny = xdr as unknown as Record<string, unknown>;
+if (!xdrAny.Hyper || !xdrAny.UnsignedHyper) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const sdk = require('@stellar/stellar-sdk');
+    xdrAny.Hyper = sdk.Hyper;
+    xdrAny.UnsignedHyper = sdk.UnsignedHyper;
+  } catch {
+    // Fallback in environments without CommonJS require
+  }
+}
+
+/**
+ * XdrEncoder class providing static helper methods for converting common types to xdr.ScVal
+ */
+export class XdrEncoder {
+  static addressToScVal(address: string): xdr.ScVal {
+    return new Address(address).toScVal();
+  }
+
+  static i128ToScVal(value: bigint | number): xdr.ScVal {
+    const bigVal = BigInt(value);
+    // Standard Soroban i128 encoding logic
+    return xdr.ScVal.scvI128(new xdr.Int128Parts({
+      lo: xdr.UnsignedHyper.fromString((bigVal & 0xFFFFFFFFFFFFFFFFn).toString()),
+      hi: xdr.Hyper.fromString((bigVal >> 64n).toString())
+    }));
+  }
+
+  static u32ToScVal(value: number): xdr.ScVal {
+    return xdr.ScVal.scvU32(value);
+  }
+
+  static stringToScVal(value: string): xdr.ScVal {
+    return xdr.ScVal.scvString(value);
+  }
+
+  static bytesToScVal(buffer: Buffer): xdr.ScVal {
+    return xdr.ScVal.scvBytes(buffer);
+  }
+}
+
 /**
  * XDR Argument Encoders and Decoders for Stellar Soroban Smart Contracts
  * Specifically supporting AegisMint RWA Token, Asset Factory, and Marketplace Escrow contracts.

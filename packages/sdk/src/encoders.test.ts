@@ -29,6 +29,7 @@ import {
   encode_fulfill_order,
   encodeCancelOrderArgs,
   encodeCreateOrderArgs,
+  XdrEncoder,
 } from './encoders.js';
 
 test('XDR Encoders: Address encoding and decoding', () => {
@@ -162,5 +163,40 @@ test('XDR Encoders: Contract Call Argument Encoders', () => {
   assert.equal(decodeI128(createArgs[4]), 100000000n);
   assert.equal(decodeI128(createArgs[5]), 10000000n);
   assert.equal(decodeU64(createArgs[6]), 1735689600n);
+});
+
+test('XdrEncoder: Static helper methods', () => {
+  const kp = Keypair.random();
+  const address = kp.publicKey();
+
+  // addressToScVal
+  const scAddr = XdrEncoder.addressToScVal(address);
+  assert.equal(scAddr.switch().name, 'scvAddress');
+  assert.equal(decodeAddress(scAddr), address);
+
+  // i128ToScVal
+  const scI128 = XdrEncoder.i128ToScVal(150_000_0000000n);
+  assert.equal(scI128.switch().name, 'scvI128');
+  assert.equal(decodeI128(scI128), 150_000_0000000n);
+
+  const scI128Num = XdrEncoder.i128ToScVal(42);
+  assert.equal(scI128Num.switch().name, 'scvI128');
+  assert.equal(decodeI128(scI128Num), 42n);
+
+  // u32ToScVal
+  const scU32 = XdrEncoder.u32ToScVal(7);
+  assert.equal(scU32.switch().name, 'scvU32');
+  assert.equal(decodeU32(scU32), 7);
+
+  // stringToScVal
+  const scStr = XdrEncoder.stringToScVal('AegisMint USTB');
+  assert.equal(scStr.switch().name, 'scvString');
+  assert.equal(decodeString(scStr), 'AegisMint USTB');
+
+  // bytesToScVal
+  const buf = Buffer.from('salt_entropy_1234567890123456');
+  const scBytes = XdrEncoder.bytesToScVal(buf);
+  assert.equal(scBytes.switch().name, 'scvBytes');
+  assert.deepEqual(scBytes.bytes(), buf);
 });
 
