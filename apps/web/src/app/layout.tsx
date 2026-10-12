@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { WalletProvider } from '../context/WalletContext';
 import { Navigation } from '../components/Navigation';
+import { NetworkAlertBanner } from '../components/NetworkAlertBanner';
 import { DEFAULT_TESTNET_CONTRACTS } from '@aegismint/sdk';
 
 export const metadata: Metadata = {
@@ -25,6 +26,9 @@ export default function RootLayout({
 
           {/* Navigation Bar */}
           <Navigation />
+
+          {/* Network Mismatch Alert Banner */}
+          <NetworkAlertBanner />
 
           {/* Main Content Area */}
           <main className="flex-1 relative z-10">{children}</main>

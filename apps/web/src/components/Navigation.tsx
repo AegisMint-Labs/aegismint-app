@@ -18,8 +18,9 @@ export function Navigation() {
 
   const navLinks = [
     { href: '/', label: 'Portfolio & RWA', icon: Layers },
-    { href: '/marketplace', label: 'P2P Orderbook', icon: TrendingUp },
     { href: '/factory', label: 'Asset Factory', icon: Coins },
+    { href: '/whitelist', label: 'KYC Whitelist', icon: ShieldCheck },
+    { href: '/marketplace', label: 'P2P Orderbook', icon: TrendingUp },
     { href: '/escrow', label: 'Escrow & Settlement', icon: Scale },
   ];
 

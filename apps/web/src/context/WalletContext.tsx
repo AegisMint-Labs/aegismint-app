@@ -9,6 +9,7 @@ import {
   requestAccess as freighterRequestAccess,
   signTransaction as freighterSignTransaction,
   getNetwork as freighterGetNetwork,
+  getNetworkDetails as freighterGetNetworkDetails,
 } from '@stellar/freighter-api';
 import type { WalletSigner } from '@aegismint/sdk';
 
@@ -19,14 +20,24 @@ export interface WalletContextState {
   isConnecting: boolean;
   hasFreighter: boolean;
   network: string;
+  isNetworkMismatch: boolean;
   error: string | null;
   connect: () => Promise<void>;
   disconnect: () => void;
   signer: WalletSigner | null;
   connectWithKey: (key: string) => void;
+  checkNetwork: () => Promise<void>;
 }
 
 const WalletContext = createContext<WalletContextState | null>(null);
+
+function isTestnet(networkName: string, networkPassphrase?: string): boolean {
+  if (networkPassphrase && networkPassphrase.includes('Test SDF Network')) {
+    return true;
+  }
+  const clean = (networkName || '').toUpperCase();
+  return clean === 'TESTNET' || clean.includes('TEST');
+}
 
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [publicKey, setPublicKey] = useState<string | null>(null);
@@ -34,25 +45,55 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [isConnecting, setIsConnecting] = useState<boolean>(false);
   const [hasFreighter, setHasFreighter] = useState<boolean>(false);
   const [network, setNetwork] = useState<string>('TESTNET');
+  const [isNetworkMismatch, setIsNetworkMismatch] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+
+  const checkNetwork = useCallback(async () => {
+    try {
+      let net = 'TESTNET';
+      let passphrase = '';
+
+      if (typeof freighterGetNetworkDetails === 'function') {
+        const detailsRes = await freighterGetNetworkDetails();
+        if (detailsRes?.network) net = detailsRes.network;
+        if (detailsRes?.networkPassphrase) passphrase = detailsRes.networkPassphrase;
+      } else {
+        const netRes = await freighterGetNetwork();
+        if (netRes?.network) net = netRes.network;
+      }
+
+      setNetwork(net);
+
+      const validTestnet = isTestnet(net, passphrase);
+      setIsNetworkMismatch(!validTestnet);
+      if (!validTestnet) {
+        setError(`Network Mismatch: Connected to ${net}. AegisMint requires Stellar Testnet.`);
+      } else if (error?.includes('Network Mismatch')) {
+        setError(null);
+      }
+    } catch (err) {
+      console.warn('Network check warning:', err);
+    }
+  }, [error]);
 
   // Check Freighter availability on mount
   useEffect(() => {
+    let mounted = true;
     async function checkFreighter() {
       try {
         const res = await freighterIsConnected();
         const connected = res?.isConnected ?? false;
+        if (!mounted) return;
         setHasFreighter(Boolean(connected));
 
         if (connected) {
           const allowedRes = await freighterIsAllowed();
           if (allowedRes?.isAllowed) {
             const addrRes = await freighterGetAddress();
-            if (addrRes?.address) {
+            if (addrRes?.address && mounted) {
               setPublicKey(addrRes.address);
               setIsConnected(true);
-              const netRes = await freighterGetNetwork();
-              if (netRes?.network) setNetwork(netRes.network);
+              await checkNetwork();
             }
           }
         }
@@ -62,7 +103,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
 
     checkFreighter();
-  }, []);
+    return () => {
+      mounted = false;
+    };
+  }, [checkNetwork]);
 
   const connect = useCallback(async () => {
     setIsConnecting(true);
@@ -83,8 +127,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
 
       setPublicKey(accessRes.address);
       setIsConnected(true);
-      const netRes = await freighterGetNetwork();
-      if (netRes?.network) setNetwork(netRes.network);
+      await checkNetwork();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg);
@@ -92,12 +135,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsConnecting(false);
     }
-  }, []);
+  }, [checkNetwork]);
 
   const disconnect = useCallback(() => {
     setPublicKey(null);
     setIsConnected(false);
     setError(null);
+    setIsNetworkMismatch(false);
   }, []);
 
   // Manual address connection for developer testing or viewing
@@ -108,6 +152,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     }
     setPublicKey(key.trim());
     setIsConnected(true);
+    setIsNetworkMismatch(false);
     setError(null);
   }, []);
 
@@ -120,7 +165,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         ) => {
           if (hasFreighter) {
             const signRes = await freighterSignTransaction(xdr, {
-              networkPassphrase: opts?.networkPassphrase,
+              networkPassphrase: opts?.networkPassphrase || 'Test SDF Network ; September 2015',
               address: opts?.accountToSign || publicKey,
             });
             if (signRes?.error) {
@@ -149,11 +194,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         isConnecting,
         hasFreighter,
         network,
+        isNetworkMismatch,
         error,
         connect,
         disconnect,
         signer,
         connectWithKey,
+        checkNetwork,
       }}
     >
       {children}
