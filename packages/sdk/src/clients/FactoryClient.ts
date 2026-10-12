@@ -296,6 +296,38 @@ export class FactoryClient {
       signer,
     });
   }
+
+  /**
+   * Pauses an asset in case of emergency or regulatory notification
+   */
+  async pause_asset(
+    params: { admin: string; assetAddress: string },
+    signer: WalletSigner
+  ): Promise<ContractExecutionResult> {
+    return this.client.invoke({
+      contractId: this.contractAddress,
+      method: 'pause_asset',
+      args: [encodeAddress(params.admin), encodeAddress(params.assetAddress)],
+      caller: params.admin,
+      signer,
+    });
+  }
+
+  /**
+   * Unpauses an asset
+   */
+  async unpause_asset(
+    params: { admin: string; assetAddress: string },
+    signer: WalletSigner
+  ): Promise<ContractExecutionResult> {
+    return this.client.invoke({
+      contractId: this.contractAddress,
+      method: 'unpause_asset',
+      args: [encodeAddress(params.admin), encodeAddress(params.assetAddress)],
+      caller: params.admin,
+      signer,
+    });
+  }
 }
 
 /**
