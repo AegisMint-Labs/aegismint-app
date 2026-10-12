@@ -11,9 +11,11 @@ export * from './constants.js';
 
 // Soroban XDR Argument Encoders & Decoders
 export * from './encoders.js';
+export * from './utils/index.js';
 
 // Soroban RPC Client & Transaction Runner
 export * from './client.js';
+export * from './services/index.js';
 
 // Smart Contract Client Wrappers
-export * from './contracts/index.js';
+export * from './clients/index.js';

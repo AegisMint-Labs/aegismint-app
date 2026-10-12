@@ -1,3 +1,3 @@
-export * from './rwa_token.js';
-export * from './asset_factory.js';
-export * from './marketplace_escrow.js';
+export { FactoryClient, AssetFactoryClient, type DeployRwaParams } from '../clients/FactoryClient.js';
+export { RWAClient, RWATokenClient } from '../clients/RWAClient.js';
+export { EscrowClient, MarketplaceEscrowClient } from '../clients/EscrowClient.js';
