@@ -8,6 +8,7 @@ import {
   type EscrowOrder,
 } from '@aegismint/sdk';
 import { CreateOrderModal } from './CreateOrderModal';
+import { CountdownTimer } from './CountdownTimer';
 import {
   TrendingUp,
   ArrowDownCircle,
@@ -20,12 +21,13 @@ import {
   AlertCircle,
   XCircle,
   Zap,
+  RotateCcw,
 } from 'lucide-react';
 
 export function MarketplaceOrderbook() {
   const { publicKey, isConnected, signer } = useWallet();
 
-  const [pair, setPair] = useState<'USTB/AUSD' | 'CRE/AUSD'>('USTB/AUSD');
+  const [pair, setPair] = useState<'USTB/USDC' | 'CRE/USDC' | 'USTB/AUSD' | 'CRE/AUSD'>('USTB/USDC');
   const [filterType, setFilterType] = useState<'ALL' | 'SELL' | 'BUY' | 'MINE'>('ALL');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -40,11 +42,11 @@ export function MarketplaceOrderbook() {
       orderType: 'SELL',
       assetAddress: DEFAULT_TESTNET_CONTRACTS.USTB_TOKEN,
       assetSymbol: 'USTB',
-      quoteAssetAddress: DEFAULT_TESTNET_CONTRACTS.AUSD_TOKEN,
-      quoteAssetSymbol: 'AUSD',
+      quoteAssetAddress: DEFAULT_TESTNET_CONTRACTS.USDC_TOKEN,
+      quoteAssetSymbol: 'USDC',
       amount: 100_000_0000000n,
       remainingAmount: 75_000_0000000n,
-      pricePerUnit: 10_0000000n, // 1.00 AUSD
+      pricePerUnit: 10_0000000n, // 1.00 USDC
       totalPrice: 100_000_0000000n,
       escrowAddress: DEFAULT_TESTNET_CONTRACTS.MARKETPLACE_ESCROW,
       escrowLockedAmount: 75_000_0000000n,
@@ -58,11 +60,11 @@ export function MarketplaceOrderbook() {
       orderType: 'SELL',
       assetAddress: DEFAULT_TESTNET_CONTRACTS.USTB_TOKEN,
       assetSymbol: 'USTB',
-      quoteAssetAddress: DEFAULT_TESTNET_CONTRACTS.AUSD_TOKEN,
-      quoteAssetSymbol: 'AUSD',
+      quoteAssetAddress: DEFAULT_TESTNET_CONTRACTS.USDC_TOKEN,
+      quoteAssetSymbol: 'USDC',
       amount: 50_000_0000000n,
       remainingAmount: 50_000_0000000n,
-      pricePerUnit: 10_0500000n, // 1.005 AUSD
+      pricePerUnit: 10_0500000n, // 1.005 USDC
       totalPrice: 50_250_0000000n,
       escrowAddress: DEFAULT_TESTNET_CONTRACTS.MARKETPLACE_ESCROW,
       escrowLockedAmount: 50_000_0000000n,
@@ -76,11 +78,11 @@ export function MarketplaceOrderbook() {
       orderType: 'BUY',
       assetAddress: DEFAULT_TESTNET_CONTRACTS.USTB_TOKEN,
       assetSymbol: 'USTB',
-      quoteAssetAddress: DEFAULT_TESTNET_CONTRACTS.AUSD_TOKEN,
-      quoteAssetSymbol: 'AUSD',
+      quoteAssetAddress: DEFAULT_TESTNET_CONTRACTS.USDC_TOKEN,
+      quoteAssetSymbol: 'USDC',
       amount: 40_000_0000000n,
       remainingAmount: 40_000_0000000n,
-      pricePerUnit: 9_9800000n, // 0.998 AUSD
+      pricePerUnit: 9_9800000n, // 0.998 USDC
       totalPrice: 39_920_0000000n,
       escrowAddress: DEFAULT_TESTNET_CONTRACTS.MARKETPLACE_ESCROW,
       escrowLockedAmount: 39_920_0000000n,
@@ -94,17 +96,35 @@ export function MarketplaceOrderbook() {
       orderType: 'SELL',
       assetAddress: DEFAULT_TESTNET_CONTRACTS.CRE_TOKEN,
       assetSymbol: 'CRE',
-      quoteAssetAddress: DEFAULT_TESTNET_CONTRACTS.AUSD_TOKEN,
-      quoteAssetSymbol: 'AUSD',
+      quoteAssetAddress: DEFAULT_TESTNET_CONTRACTS.USDC_TOKEN,
+      quoteAssetSymbol: 'USDC',
       amount: 25_0000000n,
       remainingAmount: 25_0000000n,
-      pricePerUnit: 100_0000000n, // 100.00 AUSD
+      pricePerUnit: 100_0000000n, // 100.00 USDC
       totalPrice: 2500_0000000n,
       escrowAddress: DEFAULT_TESTNET_CONTRACTS.MARKETPLACE_ESCROW,
       escrowLockedAmount: 25_0000000n,
       expirationTimestamp: Date.now() + 86400 * 10 * 1000,
       status: 'OPEN',
       createdAt: Date.now() - 3600 * 8 * 1000,
+    },
+    {
+      id: 'ORD-105',
+      creator: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
+      orderType: 'SELL',
+      assetAddress: DEFAULT_TESTNET_CONTRACTS.USTB_TOKEN,
+      assetSymbol: 'USTB',
+      quoteAssetAddress: DEFAULT_TESTNET_CONTRACTS.USDC_TOKEN,
+      quoteAssetSymbol: 'USDC',
+      amount: 15_000_0000000n,
+      remainingAmount: 15_000_0000000n,
+      pricePerUnit: 10_0000000n,
+      totalPrice: 15_000_0000000n,
+      escrowAddress: DEFAULT_TESTNET_CONTRACTS.MARKETPLACE_ESCROW,
+      escrowLockedAmount: 15_000_0000000n,
+      expirationTimestamp: Date.now() - 3600 * 1000, // Expired order
+      status: 'OPEN',
+      createdAt: Date.now() - 86400 * 8 * 1000,
     },
   ]);
 
@@ -312,7 +332,97 @@ export function MarketplaceOrderbook() {
     }
   };
 
+  // Timeout refund: claim locked assets back when expiration has passed
+  const handleTimeoutRefund = async (order: EscrowOrder) => {
+    if (!publicKey || !signer) return;
+
+    setActionStatus(`Constructing timeout refund for expired order ${order.id}...`);
+    setActionError(null);
+
+    try {
+      // 1. Build unsigned XDR via server API
+      let unsignedXdr: string | null = null;
+      try {
+        const buildRes = await fetch('/api/tx/build', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userAddress: publicKey,
+            contractId: DEFAULT_TESTNET_CONTRACTS.MARKETPLACE_ESCROW,
+            method: 'cancel_order',
+            params: {
+              creator: publicKey,
+              orderId: order.id,
+            },
+          }),
+        });
+
+        if (buildRes.ok) {
+          const buildData = await buildRes.json();
+          if (buildData.success && buildData.unsignedXdr) {
+            unsignedXdr = buildData.unsignedXdr;
+          }
+        }
+      } catch {
+        // Fallback to client SDK
+      }
+
+      if (unsignedXdr) {
+        setActionStatus('Requesting Freighter signature for timeout refund...');
+        const signedTxXdr = await signer.signTransaction(unsignedXdr);
+        if (!signedTxXdr) {
+          throw new Error('Transaction signing was cancelled or rejected');
+        }
+
+        setActionStatus('Broadcasting timeout refund to Soroban Testnet...');
+        const submitRes = await fetch('/api/tx/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ signedXdr: signedTxXdr }),
+        });
+
+        const submitData = await submitRes.json();
+        if (submitData.success) {
+          setActionStatus(`Timeout refund confirmed in Ledger ${submitData.ledger ?? 'Consensus'}! Funds returned.`);
+          setTimeout(() => {
+            setActionStatus(null);
+            loadOnChainOrders();
+          }, 2500);
+          return;
+        } else {
+          throw new Error(submitData.error || 'Failed to process timeout refund on-chain');
+        }
+      }
+
+      // Direct SDK fallback
+      const escrowClient = new MarketplaceEscrowClient(
+        DEFAULT_TESTNET_CONTRACTS.MARKETPLACE_ESCROW
+      );
+      const result = await escrowClient.refund_expired_order(
+        {
+          creator: publicKey,
+          orderId: order.id,
+        },
+        signer
+      );
+
+      if (result.status === 'SUCCESS') {
+        setActionStatus('Timeout refund confirmed. Assets returned to creator.');
+        setTimeout(() => {
+          setActionStatus(null);
+          loadOnChainOrders();
+        }, 2000);
+      } else {
+        setActionError(result.error || 'Failed to process timeout refund');
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setActionError(msg);
+    }
+  };
+
   const currentAsset = pair.split('/')[0];
+  const quoteAsset = pair.split('/')[1];
 
   // Filter orders by active pair & tab
   const filteredOrders = orders.filter((o) => {
@@ -342,7 +452,7 @@ export function MarketplaceOrderbook() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl glass-panel">
         <div className="flex items-center gap-3">
           <div className="flex items-center rounded-xl bg-aegis-850 p-1 border border-aegis-800">
-            {(['USTB/AUSD', 'CRE/AUSD'] as const).map((p) => (
+            {(['USTB/USDC', 'CRE/USDC', 'USTB/AUSD', 'CRE/AUSD'] as const).map((p) => (
               <button
                 key={p}
                 onClick={() => setPair(p)}
@@ -428,10 +538,11 @@ export function MarketplaceOrderbook() {
           </div>
 
           <div className="space-y-1">
-            <div className="grid grid-cols-5 text-[11px] font-semibold text-aegis-400 uppercase tracking-wider pb-2 border-b border-aegis-800">
-              <span>Price (AUSD)</span>
+            <div className="grid grid-cols-6 text-[11px] font-semibold text-aegis-400 uppercase tracking-wider pb-2 border-b border-aegis-800">
+              <span>Price ({quoteAsset})</span>
               <span className="text-right">Size</span>
               <span className="text-right">Total ($)</span>
+              <span className="text-center">Expires In</span>
               <span className="text-center">Status</span>
               <span className="text-right">Action</span>
             </div>
@@ -447,11 +558,12 @@ export function MarketplaceOrderbook() {
                 const total = price * size;
                 const depthPct = Math.min((size / maxTotalVolume) * 100, 100);
                 const isOwner = order.creator === publicKey;
+                const isExpired = order.expirationTimestamp <= Date.now();
 
                 return (
                   <div
                     key={order.id}
-                    className="relative grid grid-cols-5 items-center py-2 px-1 text-xs font-mono rounded hover:bg-aegis-800/40 transition-colors overflow-hidden"
+                    className="relative grid grid-cols-6 items-center py-2 px-1 text-xs font-mono rounded hover:bg-aegis-800/40 transition-colors overflow-hidden"
                   >
                     {/* Visual depth fill bar */}
                     <div
@@ -468,13 +580,26 @@ export function MarketplaceOrderbook() {
                     <span className="text-right text-aegis-300 relative z-10">
                       ${total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </span>
+                    <div className="text-center relative z-10">
+                      <CountdownTimer expirationTimestamp={order.expirationTimestamp} />
+                    </div>
                     <span className="text-center relative z-10">
                       <span className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                         {order.status}
                       </span>
                     </span>
                     <div className="text-right relative z-10">
-                      {isOwner ? (
+                      {isExpired ? (
+                        <button
+                          onClick={() => handleTimeoutRefund(order)}
+                          disabled={!isConnected}
+                          title="Order expired: claim escrow refund"
+                          className="px-2 py-0.5 text-[10px] font-bold rounded bg-gold-500/20 text-gold-400 hover:bg-gold-500/30 border border-gold-500/40 transition-colors flex items-center gap-1 ml-auto"
+                        >
+                          <RotateCcw className="w-2.5 h-2.5" />
+                          Refund
+                        </button>
+                      ) : isOwner ? (
                         <button
                           onClick={() => handleCancelOrder(order)}
                           className="px-2 py-0.5 text-[10px] font-bold rounded text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-colors"
@@ -513,10 +638,11 @@ export function MarketplaceOrderbook() {
           </div>
 
           <div className="space-y-1">
-            <div className="grid grid-cols-5 text-[11px] font-semibold text-aegis-400 uppercase tracking-wider pb-2 border-b border-aegis-800">
-              <span>Price (AUSD)</span>
+            <div className="grid grid-cols-6 text-[11px] font-semibold text-aegis-400 uppercase tracking-wider pb-2 border-b border-aegis-800">
+              <span>Price ({quoteAsset})</span>
               <span className="text-right">Size</span>
               <span className="text-right">Total ($)</span>
+              <span className="text-center">Expires In</span>
               <span className="text-center">Status</span>
               <span className="text-right">Action</span>
             </div>
@@ -532,11 +658,12 @@ export function MarketplaceOrderbook() {
                 const total = price * size;
                 const depthPct = Math.min((size / maxTotalVolume) * 100, 100);
                 const isOwner = order.creator === publicKey;
+                const isExpired = order.expirationTimestamp <= Date.now();
 
                 return (
                   <div
                     key={order.id}
-                    className="relative grid grid-cols-5 items-center py-2 px-1 text-xs font-mono rounded hover:bg-aegis-800/40 transition-colors overflow-hidden"
+                    className="relative grid grid-cols-6 items-center py-2 px-1 text-xs font-mono rounded hover:bg-aegis-800/40 transition-colors overflow-hidden"
                   >
                     {/* Visual depth fill bar */}
                     <div
@@ -553,13 +680,26 @@ export function MarketplaceOrderbook() {
                     <span className="text-right text-aegis-300 relative z-10">
                       ${total.toLocaleString(undefined, { minimumFractionDigits: 2 })}
                     </span>
+                    <div className="text-center relative z-10">
+                      <CountdownTimer expirationTimestamp={order.expirationTimestamp} />
+                    </div>
                     <span className="text-center relative z-10">
                       <span className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                         {order.status}
                       </span>
                     </span>
                     <div className="text-right relative z-10">
-                      {isOwner ? (
+                      {isExpired ? (
+                        <button
+                          onClick={() => handleTimeoutRefund(order)}
+                          disabled={!isConnected}
+                          title="Order expired: claim escrow refund"
+                          className="px-2 py-0.5 text-[10px] font-bold rounded bg-gold-500/20 text-gold-400 hover:bg-gold-500/30 border border-gold-500/40 transition-colors flex items-center gap-1 ml-auto"
+                        >
+                          <RotateCcw className="w-2.5 h-2.5" />
+                          Refund
+                        </button>
+                      ) : isOwner ? (
                         <button
                           onClick={() => handleCancelOrder(order)}
                           className="px-2 py-0.5 text-[10px] font-bold rounded text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 transition-colors"

@@ -31,7 +31,7 @@ export function CreateOrderModal({
 
   const [orderType, setOrderType] = useState<OrderType>('SELL');
   const [assetSymbol, setAssetSymbol] = useState('USTB');
-  const [quoteSymbol, setQuoteSymbol] = useState('AUSD');
+  const [quoteSymbol, setQuoteSymbol] = useState('USDC');
   const [amount, setAmount] = useState('');
   const [pricePerUnit, setPricePerUnit] = useState('1.00');
   const [durationDays, setDurationDays] = useState('7');
@@ -46,7 +46,10 @@ export function CreateOrderModal({
     CRE: DEFAULT_TESTNET_CONTRACTS.CRE_TOKEN,
   };
 
-  const quoteAddress = DEFAULT_TESTNET_CONTRACTS.AUSD_TOKEN;
+  const quoteAddress =
+    quoteSymbol === 'USDC'
+      ? DEFAULT_TESTNET_CONTRACTS.USDC_TOKEN
+      : DEFAULT_TESTNET_CONTRACTS.AUSD_TOKEN;
 
   const totalQuoteAmount =
     amount && pricePerUnit
@@ -180,6 +183,7 @@ export function CreateOrderModal({
                 onChange={(e) => setQuoteSymbol(e.target.value)}
                 className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-aegis-700 bg-aegis-850 text-white focus:outline-none focus:border-gold-500"
               >
+                <option value="USDC">USDC (USD Coin)</option>
                 <option value="AUSD">AUSD (Institutional USD)</option>
               </select>
             </div>
