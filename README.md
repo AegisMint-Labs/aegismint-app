@@ -238,14 +238,31 @@ aegismint-app/
 
 ---
 
-## 👥 Maintainers & Contact
+## 👥 Maintainers
 
-**AegisMint Labs Core Engineering Team**
-- **Repository**: [AegisMint-Labs/aegismint-app](https://github.com/AegisMint-Labs/aegismint-app)
-- **Organization**: [AegisMint Labs](https://github.com/AegisMint-Labs)
-- **Technical Inquiries**: dev@aegismint.io
-- **Security Inquiries**: security@aegismint.io
-- **Grants & Evaluation**: grants@aegismint.io
+| Name | Role | Contact |
+|------|------|---------|
+| **AegisMint Labs Team** | Core Development | [@AegisMint-Labs](https://github.com/AegisMint-Labs) |
+
+**Get in Touch:**
+- 💬 [Telegram Community](https://t.me/aegismintlabs)
+- 🐦 [Twitter/X](https://twitter.com/aegismintlabs)
+- 📧 Technical Inquiries: dev@aegismint.io
+- 🔒 Security: security@aegismint.io
+
+## 🤝 Contributing
+
+We welcome contributions from the community! Please read our [Contributing Guidelines](CONTRIBUTING.md) before submitting pull requests.
+
+See our [Security Policy](SECURITY.md) for vulnerability reporting.
+
+## Contributors
+
+Thanks to all our contributors!
+
+<a href="https://github.com/AegisMint-Labs/aegismint-app/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=AegisMint-Labs/aegismint-app" />
+</a>
 
 ---
 
