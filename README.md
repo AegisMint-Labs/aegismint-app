@@ -7,7 +7,13 @@
 [![Next.js 14](https://img.shields.io/badge/Next.js-14.2-black.svg)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.2-blue.svg)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Build Status](https://github.com/AegisMint-Labs/aegismint-app/workflows/CI/badge.svg)](https://github.com/AegisMint-Labs/aegismint-app/actions)
+[![Latest Release](https://img.shields.io/github/v/release/AegisMint-Labs/aegismint-app)](https://github.com/AegisMint-Labs/aegismint-app/releases)
 
+
+</div>
+
+**📖 [Documentation](docs/README.md)** | **🚀 [Quick Start](docs/guides/quick-start.md)** | **🌐 [Live Demo](#)** *(coming soon)*
 
 </div>
 
