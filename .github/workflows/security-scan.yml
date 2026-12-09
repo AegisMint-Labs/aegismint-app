@@ -1,0 +1,268 @@
+name: Security Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 0 * * 0'  # Weekly scan every Sunday
+
+jobs:
+  malware-screening:
+    name: Malware & Supply Chain Security Scan
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan package.json for malicious patterns
+        run: |
+          #!/bin/bash
+          set -e
+          
+          echo "🔍 Scanning package.json files for malicious patterns..."
+          
+          HITS=()
+          
+          while IFS= read -r -d '' pkg_file; do
+            echo "Scanning: $pkg_file"
+            
+            # Check for suspicious script names
+            if grep -E '"(pre|post)?(install|postinstall)"\s*:\s*"' "$pkg_file" > /dev/null 2>&1; then
+              content=$(grep -E '"(pre|post)?(install|postinstall)"\s*:\s*"' "$pkg_file")
+              
+              # Check for suspicious commands in install scripts
+              if echo "$content" | grep -E "(curl|wget|node\s+-e|eval|sh\s+-c)" > /dev/null 2>&1; then
+                HITS+=("⚠️  Suspicious install script in: $pkg_file")
+              fi
+            fi
+            
+            # Check for typosquatting in common packages
+            if grep -E "@stelllar/|@stelIar/|@stellar\/stellar-skd" "$pkg_file" > /dev/null 2>&1; then
+              HITS+=("⚠️  Misspelled @stellar package in: $pkg_file")
+            fi
+            
+            if grep -E "\"freghiter-api\"|\"freighter-ap\"|\"freightr-api\"" "$pkg_file" > /dev/null 2>&1; then
+              HITS+=("⚠️  Misspelled freighter-api package in: $pkg_file")
+            fi
+            
+            # Check for suspicious OpenAPI generator
+            if grep -E "@p+enapitools/openapi-generator-cli" "$pkg_file" > /dev/null 2>&1; then
+              HITS+=("⚠️  Misspelled OpenAPI package namespace in: $pkg_file")
+            fi
+            
+            # Check scripts for suspicious patterns
+            scripts=$(jq -r '.scripts | to_entries[] | "\(.key):\(.value)"' "$pkg_file" 2>/dev/null || echo "")
+            
+            if [ ! -z "$scripts" ]; then
+              while IFS= read -r script; do
+                script_name=$(echo "$script" | cut -d':' -f1)
+                script_cmd=$(echo "$script" | cut -d':' -f2-)
+                
+                # Check for dist/setup.js pattern
+                if echo "$script_cmd" | grep -E "dist[/]setup\.js" > /dev/null 2>&1; then
+                  HITS+=("⚠️  Suspicious package entry point in script '$script_name': $pkg_file")
+                fi
+                
+                # Check for shell execution in common scripts
+                if echo "$script_name" | grep -E "^(start|dev|prestart|predev)$" > /dev/null 2>&1; then
+                  if echo "$script_cmd" | grep -E "\bapi\.js\b" > /dev/null 2>&1; then
+                    HITS+=("⚠️  Suspicious api.js execution in '$script_name': $pkg_file")
+                  fi
+                fi
+                
+                # Check for curl/wget in scripts
+                if echo "$script_cmd" | grep -E "\b(curl|wget|bash|sh)\b" > /dev/null 2>&1; then
+                  HITS+=("⚠️  Network download/shell execution in script '$script_name': $pkg_file")
+                fi
+                
+              done <<< "$scripts"
+            fi
+            
+          done < <(find . -name "package.json" -type f -print0)
+          
+          if [ ${#HITS[@]} -gt 0 ]; then
+            echo ""
+            echo "❌ Package scan found ${#HITS[@]} potential issues:"
+            printf '%s\n' "${HITS[@]}"
+            exit 1
+          else
+            echo "✅ No suspicious package patterns detected"
+          fi
+
+      - name: Scan TypeScript/JavaScript for malicious code
+        run: |
+          #!/bin/bash
+          set -e
+          
+          echo "🔍 Scanning TypeScript/JavaScript files..."
+          
+          HITS=()
+          
+          while IFS= read -r -d '' file; do
+            # Check for injected global loader pattern
+            if grep -P "global\s{0,64}(?:[.[]i\s{0,64}=|\s{0,64}['\"]?\s{0,64}])" "$file" > /dev/null 2>&1; then
+              HITS+=("⚠️  Known injected-global loader pattern: $file")
+            fi
+            
+            # Check for obfuscated eval
+            if grep -E "(eval|Function)\s*\(" "$file" | grep -v "eslint-disable" > /dev/null 2>&1; then
+              HITS+=("⚠️  Dynamic code execution (eval/Function): $file")
+            fi
+            
+            # Check for suspicious require patterns
+            if grep -E "require\([^)]*\+[^)]*\)" "$file" > /dev/null 2>&1; then
+              HITS+=("⚠️  Dynamic require() with concatenation: $file")
+            fi
+            
+            # Check for child_process usage outside allowed files
+            if echo "$file" | grep -v "backend" | grep -v "test" > /dev/null 2>&1; then
+              if grep -E "require\(['\"]child_process['\"]\)" "$file" > /dev/null 2>&1; then
+                HITS+=("⚠️  Process execution in frontend code: $file")
+              fi
+            fi
+            
+            # Check for suspicious base64 decoding
+            if grep -E "atob\(|Buffer\.from\(.+,\s*['\"]base64['\"]" "$file" | grep -v "test" > /dev/null 2>&1; then
+              HITS+=("⚠️  Base64 decoding (potential code hiding): $file")
+            fi
+            
+            # Check for hidden code after long whitespace
+            if grep -P "\s{200,}" "$file" > /dev/null 2>&1; then
+              HITS+=("⚠️  Code hidden after unusually long whitespace: $file")
+            fi
+            
+          done < <(find apps packages -type f \( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" \) -print0 2>/dev/null)
+          
+          if [ ${#HITS[@]} -gt 0 ]; then
+            echo ""
+            echo "❌ Code scan found ${#HITS[@]} potential issues:"
+            printf '%s\n' "${HITS[@]}"
+            exit 1
+          else
+            echo "✅ No malicious code patterns detected"
+          fi
+
+      - name: Scan VS Code configuration
+        run: |
+          #!/bin/bash
+          set -e
+          
+          echo "🔍 Scanning VS Code configuration..."
+          
+          HITS=()
+          
+          if [ -f ".vscode/tasks.json" ]; then
+            # Check for auto-run tasks with suspicious commands
+            if grep -E "\"runOn\":\s*\"folderOpen\"" ".vscode/tasks.json" > /dev/null 2>&1; then
+              content=$(cat ".vscode/tasks.json")
+              if echo "$content" | grep -E "(curl|wget|eval|exec)" > /dev/null 2>&1; then
+                HITS+=("⚠️  Auto-run task with suspicious command in .vscode/tasks.json")
+              fi
+            fi
+          fi
+          
+          if [ -f ".vscode/settings.json" ]; then
+            # Check for suspicious terminal integration
+            if grep -E "\"terminal\.integrated\.shellArgs" ".vscode/settings.json" > /dev/null 2>&1; then
+              HITS+=("⚠️  Custom shell args in VS Code settings")
+            fi
+          fi
+          
+          if [ ${#HITS[@]} -gt 0 ]; then
+            echo ""
+            echo "⚠️  VS Code config scan found ${#HITS[@]} potential issues:"
+            printf '%s\n' "${HITS[@]}"
+            # Warning only, don't fail
+          else
+            echo "✅ No suspicious VS Code configuration detected"
+          fi
+
+      - name: Scan for environment variable leaks
+        run: |
+          #!/bin/bash
+          set -e
+          
+          echo "🔍 Scanning for exposed environment variables..."
+          
+          HITS=()
+          
+          # Check .env files are in .gitignore
+          if [ -f ".gitignore" ]; then
+            if ! grep -E "^\.env" ".gitignore" > /dev/null 2>&1; then
+              HITS+=("⚠️  .env files not in .gitignore")
+            fi
+          fi
+          
+          # Check for committed .env files
+          while IFS= read -r -d '' env_file; do
+            if ! echo "$env_file" | grep -E "\.example$" > /dev/null 2>&1; then
+              HITS+=("⚠️  Environment file committed: $env_file")
+            fi
+          done < <(find . -name ".env*" -type f ! -path "./.git/*" -print0)
+          
+          # Check for hardcoded secrets in TypeScript/JavaScript
+          while IFS= read -r -d '' file; do
+            # Check for API key patterns
+            if grep -E "(api[_-]?key|apikey|api[_-]?secret)\s*[:=]\s*['\"][a-zA-Z0-9]{20,}" "$file" > /dev/null 2>&1; then
+              if ! echo "$file" | grep -E "(test|spec|example)" > /dev/null 2>&1; then
+                HITS+=("⚠️  Potential hardcoded API key: $file")
+              fi
+            fi
+            
+            # Check for private key patterns
+            if grep -E "-----BEGIN (RSA )?PRIVATE KEY-----" "$file" > /dev/null 2>&1; then
+              HITS+=("⚠️  Private key detected: $file")
+            fi
+            
+          done < <(find . -type f \( -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" \) ! -path "./node_modules/*" -print0)
+          
+          if [ ${#HITS[@]} -gt 0 ]; then
+            echo ""
+            echo "❌ Environment scan found ${#HITS[@]} potential issues:"
+            printf '%s\n' "${HITS[@]}"
+            exit 1
+          else
+            echo "✅ No environment variable leaks detected"
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Run npm audit
+        run: |
+          pnpm audit --audit-level=moderate || true
+          echo "⚠️  Review npm audit results above"
+
+      - name: Check for leaked secrets
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./
+          base: ${{ github.event.repository.default_branch }}
+          head: HEAD
+
+  dependency-review:
+    name: Dependency Review
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      
+      - name: Dependency Review
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: moderate
+          deny-licenses: GPL-2.0, GPL-3.0
