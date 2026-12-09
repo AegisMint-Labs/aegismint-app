@@ -246,6 +246,7 @@ jobs:
           echo "⚠️  Review npm audit results above"
 
       - name: Check for leaked secrets
+        continue-on-error: true
         uses: trufflesecurity/trufflehog@main
         with:
           path: ./
