@@ -241,6 +241,7 @@ jobs:
           version: 9
 
       - name: Run npm audit
+        continue-on-error: true
         run: |
           pnpm audit --audit-level=moderate || true
           echo "⚠️  Review npm audit results above"
