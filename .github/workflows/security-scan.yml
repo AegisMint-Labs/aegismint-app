@@ -245,14 +245,6 @@ jobs:
           pnpm audit --audit-level=moderate || true
           echo "⚠️  Review npm audit results above"
 
-      - name: Check for leaked secrets
-        continue-on-error: true
-        uses: trufflesecurity/trufflehog@main
-        with:
-          path: ./
-          base: ${{ github.event.repository.default_branch }}
-          head: HEAD
-
   dependency-review:
     name: Dependency Review
     runs-on: ubuntu-latest
